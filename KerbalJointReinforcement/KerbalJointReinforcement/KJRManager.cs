@@ -236,8 +236,7 @@ namespace KerbalJointReinforcement
                 {
                     Part p = v.Parts[i];
                     p.crashTolerance *= 10000f;
-                    if (p.attachJoint)
-                        p.attachJoint.SetUnbreakable(true, false);
+                    SetAttachJointUnbreakable(p, true);
 
                     if (p.isLaunchClamp())
                     {
@@ -290,8 +289,7 @@ namespace KerbalJointReinforcement
                     foreach (Part p in v.Parts)
                     {
                         p.crashTolerance = p.crashTolerance / 10000;
-                        if (p.attachJoint)
-                            p.attachJoint.SetUnbreakable(false, false);
+                        SetAttachJointUnbreakable(p, false);
                     }
 
                     vesselOffRails.Remove(v);
@@ -300,6 +298,15 @@ namespace KerbalJointReinforcement
                 DestroyAllExtraJoints(v);
                 updatedVessels.Remove(v);
             }
+        }
+
+        // Stock SetUnbreakable writes stock motion, drives and limits onto the joint.
+        // Robotics mods like Infernal Robotics Next drive the attach joint of an unlocked part themselves
+        // and only set it up again on their own events, so leave those joints alone.
+        private static void SetAttachJointUnbreakable(Part p, bool unbreakable)
+        {
+            if (p.attachJoint && KJRJointUtils.IsJointAdjustmentValid(p))
+                p.attachJoint.SetUnbreakable(unbreakable, false);
         }
 
         private void OnSettingsApplied()
@@ -314,6 +321,13 @@ namespace KerbalJointReinforcement
             {
                 multiJointManager.OnJointBreak(part);
                 decouplerJointManager.OnJointBreak(part);
+
+                // The part drives its own attach joint while unlocked. Forget it so that it gets processed again once locked.
+                if (part.attachJoint != null)
+                {
+                    processedAttachJoints.Remove(part.attachJoint);
+                    attachJointStrengths.Remove(part.attachJoint);
+                }
             }
             OnVesselWasModified(part.vessel);
         }
@@ -333,8 +347,11 @@ namespace KerbalJointReinforcement
         // It runs on pack, unpack, physics easing and rigid attachment changes, so reapply ours right away.
         private void OnPartJointSet(PartJoint partJoint)
         {
-            if (attachJointStrengths.TryGetValue(partJoint, out Vector2 strength))
+            if (attachJointStrengths.TryGetValue(partJoint, out Vector2 strength) &&
+                partJoint.Child != null && KJRJointUtils.IsJointAdjustmentValid(partJoint.Child))
+            {
                 ApplyJointParameters(partJoint, strength.x, strength.y);
+            }
         }
 
         private void RunVesselJointUpdateFunction(Vessel v)
@@ -434,8 +451,7 @@ namespace KerbalJointReinforcement
                         foreach (Part p in v.Parts)
                         {
                             p.crashTolerance /= 10000f;
-                            if (p.attachJoint)
-                                p.attachJoint.SetUnbreakable(false, false);
+                            SetAttachJointUnbreakable(p, false);
                         }
 
                         vesselOffRails.Remove(v);
@@ -969,11 +985,6 @@ namespace KerbalJointReinforcement
                 JointDrive linDrive = j.xDrive;
                 linDrive.maximumForce = maxForce;
                 j.xDrive = j.yDrive = j.zDrive = linDrive;
-
-                j.targetAngularVelocity = Vector3.zero;
-                j.targetVelocity = Vector3.zero;
-                j.targetRotation = Quaternion.identity;
-                j.targetPosition = Vector3.zero;
             }
         }
 

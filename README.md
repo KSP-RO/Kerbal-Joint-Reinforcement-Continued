@@ -105,6 +105,12 @@ Decoupler Stiffening Extension Types
 ****** CHANGELOG ******
 ***********************
 
+v3.9.1
+
+	--Fix Infernal Robotics Next servos not moving: load protection no longer resets the attach joints of unlocked robotic and exempt parts
+	--Stop reapplying attach joint stiffening to robotic parts after they get unlocked
+	--Attach joint stiffening no longer resets the joint's target position and rotation, so locked servos keep their position
+
 v3.9.0
 
 	--Fix an error when processing stack-attached parts that have no attach node and no measurable size
